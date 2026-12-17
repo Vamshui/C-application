@@ -1,0 +1,121 @@
+@page "/"
+@inject ApiClient Api
+@inject CartState Cart
+
+<PageTitle>C# Shop</PageTitle>
+
+<section class="hero">
+    <h1>Find something you'll love</h1>
+    <p>A demo store built end-to-end in C# — Blazor UI, ASP.NET Core API and PostgreSQL.</p>
+    <input class="search" type="search" placeholder="🔍  Search products…" @bind="q" @bind:event="oninput" @bind:after="LoadAsync" />
+</section>
+
+<div class="toolbar">
+    <div class="chips">
+        <button class="chip @(category is null ? "active" : "")" @onclick="() => SelectCategory(null)">All</button>
+        @foreach (var c in categories)
+        {
+            <button class="chip @(category == c ? "active" : "")" @onclick="() => SelectCategory(c)">@c</button>
+        }
+    </div>
+    <label class="sort">Sort by
+        <select @bind="sort" @bind:after="LoadAsync">
+            <option value="newest">Newest</option>
+            <option value="price_asc">Price: low to high</option>
+            <option value="price_desc">Price: high to low</option>
+            <option value="name">Name A–Z</option>
+        </select>
+    </label>
+</div>
+
+@if (error is not null)
+{
+    <div class="card notice error">@error</div>
+}
+else if (!loading && products.Count == 0)
+{
+    <div class="card notice">No products match your search.</div>
+}
+
+<div class="grid products">
+    @foreach (var p in products)
+    {
+        <article class="card product">
+            <div class="emoji">@p.Emoji</div>
+            <span class="pill">@p.Category</span>
+            <h3>@p.Name</h3>
+            <p class="muted">@p.Description</p>
+            <div class="row">
+                <strong class="price">@Fmt.Money(p.Price)</strong>
+                @if (p.Stock == 0)
+                {
+                    <span class="stock out">Out of stock</span>
+                }
+                else if (p.Stock <= 5)
+                {
+                    <span class="stock low">Only @p.Stock left</span>
+                }
+                else
+                {
+                    <span class="stock">In stock</span>
+                }
+            </div>
+            <button class="btn primary block" disabled="@(p.Stock == 0)" @onclick="() => Add(p)">Add to cart</button>
+        </article>
+    }
+</div>
+
+@if (toast is not null)
+{
+    <div class="toast">@toast</div>
+}
+
+@code {
+    private List<ProductDto> products = new();
+    private List<string> categories = new();
+    private string q = "";
+    private string? category;
+    private string sort = "newest";
+    private string? error;
+    private string? toast;
+    private bool loading = true;
+    private int ticket;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { categories = await Api.GetCategoriesAsync(); }
+        catch (ApiException ex) { error = ex.Message; }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var mine = ++ticket;
+        loading = true;
+        try
+        {
+            var result = await Api.GetProductsAsync(q, category, sort);
+            if (mine != ticket) return;
+            products = result;
+            error = null;
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        loading = false;
+    }
+
+    private async Task SelectCategory(string? c)
+    {
+        category = c;
+        await LoadAsync();
+    }
+
+    private async Task Add(ProductDto p)
+    {
+        toast = Cart.Add(p) ? $"Added “{p.Name}” to your cart" : $"No more “{p.Name}” in stock";
+        await Task.Delay(1800);
+        toast = null;
+    }
+}

@@ -1,0 +1,132 @@
+@page "/admin/products"
+@inject ApiClient Api
+@inject SessionState Session
+
+<PageTitle>Products · C# Shop</PageTitle>
+
+<h2>Admin</h2>
+<AdminTabs />
+
+@if (!Session.IsAdmin)
+{
+    <div class="card notice">Admin access only. <a href="login?returnUrl=admin/products">Log in</a> as an admin.</div>
+}
+else
+{
+    @if (error is not null)
+    {
+        <div class="card notice error">@error</div>
+    }
+
+    <div class="card">
+        <h3>@(editingId is null ? "Add product" : $"Edit product #{editingId}")</h3>
+        <form class="product-form" @onsubmit="SaveAsync">
+            <label>Emoji <input @bind="form.Emoji" maxlength="8" /></label>
+            <label class="grow">Name <input @bind="form.Name" required /></label>
+            <label>Category <input @bind="form.Category" list="cats" required /></label>
+            <datalist id="cats">
+                @foreach (var c in products.Select(p => p.Category).Distinct())
+                {
+                    <option value="@c"></option>
+                }
+            </datalist>
+            <label>Price (₹) <input type="number" step="0.01" min="0" @bind="form.Price" required /></label>
+            <label>Stock <input type="number" min="0" @bind="form.Stock" required /></label>
+            <label class="full">Description <input @bind="form.Description" /></label>
+            <div class="full actions">
+                <button class="btn primary" type="submit">@(editingId is null ? "Add product" : "Save changes")</button>
+                @if (editingId is not null)
+                {
+                    <button class="btn ghost" type="button" @onclick="Reset">Cancel</button>
+                }
+            </div>
+        </form>
+    </div>
+
+    <div class="card table-card">
+        <table>
+            <thead>
+                <tr><th></th><th>Name</th><th>Category</th><th class="num">Price</th><th class="num">Stock</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var p in products)
+                {
+                    <tr>
+                        <td class="emoji small">@p.Emoji</td>
+                        <td>@p.Name</td>
+                        <td><span class="pill">@p.Category</span></td>
+                        <td class="num">@Fmt.Money(p.Price)</td>
+                        <td class="num"><span class="stock @(p.Stock == 0 ? "out" : p.Stock <= 5 ? "low" : "")">@p.Stock</span></td>
+                        <td class="actions">
+                            <button class="btn ghost small" @onclick="() => Edit(p)">Edit</button>
+                            <button class="btn danger small" @onclick="() => DeleteAsync(p)">Delete</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<ProductDto> products = new();
+    private ProductDto form = new();
+    private int? editingId;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.IsAdmin) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try { products = await Api.GetProductsAsync(null, null, "newest"); }
+        catch (ApiException ex) { error = ex.Message; }
+    }
+
+    private void Edit(ProductDto p)
+    {
+        editingId = p.Id;
+        form = new ProductDto
+        {
+            Id = p.Id, Name = p.Name, Description = p.Description, Category = p.Category,
+            Price = p.Price, Stock = p.Stock, Emoji = p.Emoji,
+        };
+    }
+
+    private void Reset()
+    {
+        editingId = null;
+        form = new ProductDto();
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            await Api.SaveProductAsync(editingId, form);
+            error = null;
+            Reset();
+            await LoadAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task DeleteAsync(ProductDto p)
+    {
+        try
+        {
+            await Api.DeleteProductAsync(p.Id);
+            if (editingId == p.Id) Reset();
+            await LoadAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

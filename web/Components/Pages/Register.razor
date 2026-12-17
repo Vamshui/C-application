@@ -1,0 +1,52 @@
+@page "/register"
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Nav
+
+<PageTitle>Sign up · C# Shop</PageTitle>
+
+<div class="card auth">
+    <h2>Create your account</h2>
+    <form @onsubmit="SubmitAsync">
+        <label>Name
+            <input @bind="name" required />
+        </label>
+        <label>Email
+            <input type="email" @bind="email" required autocomplete="username" />
+        </label>
+        <label>Password <span class="muted">(min 6 characters)</span>
+            <input type="password" @bind="password" required minlength="6" autocomplete="new-password" />
+        </label>
+        @if (error is not null)
+        {
+            <p class="form-error">@error</p>
+        }
+        <button class="btn primary block" type="submit" disabled="@busy">@(busy ? "Creating…" : "Sign up")</button>
+    </form>
+    <p class="muted center">Already have an account? <a href="login">Log in</a></p>
+</div>
+
+@code {
+    private string name = "";
+    private string email = "";
+    private string password = "";
+    private string? error;
+    private bool busy;
+
+    private async Task SubmitAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await Api.RegisterAsync(name, email, password);
+            Session.SignIn(result!);
+            Nav.NavigateTo("");
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        busy = false;
+    }
+}

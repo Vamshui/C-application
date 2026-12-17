@@ -1,0 +1,110 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject SessionState Session
+@inject CartState Cart
+@inject ApiClient Api
+@inject NavigationManager Nav
+@inject Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedSessionStorage Storage
+
+<header class="topbar">
+    <div class="container bar">
+        <a class="brand" href="">🛍️ <span>C# Shop</span></a>
+        <nav>
+            <NavLink href="" Match="NavLinkMatch.All">Shop</NavLink>
+            <NavLink href="cart">Cart @if (Cart.Count > 0) {<span class="badge">@Cart.Count</span>}</NavLink>
+            @if (Session.IsLoggedIn)
+            {
+                <NavLink href="orders">My orders</NavLink>
+                @if (Session.IsAdmin)
+                {
+                    <NavLink href="admin">Admin</NavLink>
+                }
+                <span class="user">👤 @Session.User!.Name</span>
+                <button class="btn ghost small" @onclick="Logout">Logout</button>
+            }
+            else
+            {
+                <NavLink href="login">Login</NavLink>
+                <a class="btn primary small" href="register">Sign up</a>
+            }
+        </nav>
+    </div>
+</header>
+
+<main class="container page">
+    @if (!restored)
+    {
+        <p class="muted center">Loading…</p>
+    }
+    else
+    {
+        @Body
+    }
+</main>
+
+<footer class="footer">
+    Built with C# · Blazor Server · ASP.NET Core · PostgreSQL
+</footer>
+
+@code {
+    private bool restored;
+
+    protected override void OnInitialized()
+    {
+        Session.Changed += OnStateChanged;
+        Cart.Changed += OnStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        try
+        {
+            var token = await Storage.GetAsync<string>("token");
+            if (token.Success && token.Value is not null && !Session.IsLoggedIn)
+            {
+                Session.Restore(token.Value, new UserInfo(0, "", "", ""));
+                var me = await Api.MeAsync();
+                if (me is not null) Session.Restore(token.Value, me);
+                else Session.SignOut();
+            }
+
+            var cart = await Storage.GetAsync<List<CartLine>>("cart");
+            if (cart.Success && cart.Value is not null && Cart.Count == 0)
+                Cart.Load(cart.Value);
+        }
+        catch (Exception)
+        {
+            Session.SignOut();
+        }
+
+        restored = true;
+        StateHasChanged();
+    }
+
+    private void OnStateChanged() => _ = InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        if (!restored) return;
+        try
+        {
+            if (Session.Token is null) await Storage.DeleteAsync("token");
+            else await Storage.SetAsync("token", Session.Token);
+            await Storage.SetAsync("cart", Cart.Lines.ToList());
+        }
+        catch (Exception) { }
+    });
+
+    private void Logout()
+    {
+        Session.SignOut();
+        Nav.NavigateTo("");
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= OnStateChanged;
+        Cart.Changed -= OnStateChanged;
+    }
+}

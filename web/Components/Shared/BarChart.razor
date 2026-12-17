@@ -1,0 +1,49 @@
+@* Simple SVG bar chart. *@
+@{
+    const double W = 720, H = 280, PadL = 56, PadR = 12, PadT = 16, PadB = 36;
+    var plotW = W - PadL - PadR;
+    var plotH = H - PadT - PadB;
+    var max = Data.Count == 0 ? 1 : Math.Max(1, Data.Max(d => d.Value));
+    var step = plotW / Math.Max(1, Data.Count);
+    var barW = step * 0.64;
+}
+
+<svg viewBox="0 0 @N(W) @N(H)" class="chart" role="img">
+    @for (var g = 0; g <= 4; g++)
+    {
+        var y = PadT + plotH - plotH * g / 4;
+        <line x1="@N(PadL)" x2="@N(W - PadR)" y1="@N(y)" y2="@N(y)" class="gridline" />
+        @Label(PadL - 8, y + 4, "end", Short(max * g / 4))
+    }
+    @for (var i = 0; i < Data.Count; i++)
+    {
+        var d = Data[i];
+        var h = plotH * d.Value / max;
+        var x = PadL + step * i + (step - barW) / 2;
+        <rect x="@N(x)" y="@N(PadT + plotH - h)" width="@N(barW)" height="@N(h)" rx="4" class="bar-rect">
+            <title>@d.Label: @Prefix@Short(d.Value)</title>
+        </rect>
+        @if (Data.Count <= 8 || i % 2 == 0)
+        {
+            @Label(x + barW / 2, H - 14, "middle", d.Label)
+        }
+    }
+</svg>
+
+@code {
+    [Parameter] public IReadOnlyList<ChartPoint> Data { get; set; } = Array.Empty<ChartPoint>();
+    [Parameter] public string Prefix { get; set; } = "";
+
+    private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+    // Razor reserves the <text> tag, so SVG text elements are emitted as markup.
+    private static MarkupString Label(double x, double y, string anchor, string content) =>
+        new($"<text x=\"{N(x)}\" y=\"{N(y)}\" class=\"axis\" text-anchor=\"{anchor}\">{System.Net.WebUtility.HtmlEncode(content)}</text>");
+
+    private static string Short(double v) => v switch
+    {
+        >= 100000 => (v / 100000).ToString("0.#", CultureInfo.InvariantCulture) + "L",
+        >= 1000 => (v / 1000).ToString("0.#", CultureInfo.InvariantCulture) + "k",
+        _ => v.ToString("0", CultureInfo.InvariantCulture),
+    };
+}

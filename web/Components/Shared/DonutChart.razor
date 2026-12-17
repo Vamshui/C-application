@@ -1,0 +1,35 @@
+@* Donut chart drawn with stroke-dasharray on a circle of circumference 100. *@
+@{
+    var total = Data.Sum(d => d.Value);
+    var offset = 25.0;
+}
+
+<div class="donut-wrap">
+    <svg viewBox="0 0 42 42" class="donut" role="img">
+        <circle cx="21" cy="21" r="15.9155" fill="transparent" stroke="#eef0f6" stroke-width="6" />
+        @for (var i = 0; i < Data.Count; i++)
+        {
+            var pct = total <= 0 ? 0 : Data[i].Value / total * 100;
+            <circle cx="21" cy="21" r="15.9155" fill="transparent" stroke="@Colors[i % Colors.Length]" stroke-width="6"
+                    stroke-dasharray="@N(pct) @N(100 - pct)" stroke-dashoffset="@N(offset)">
+                <title>@Data[i].Label: @N(pct)%</title>
+            </circle>
+            offset -= pct;
+        }
+    </svg>
+    <ul class="legend">
+        @for (var i = 0; i < Data.Count; i++)
+        {
+            var pct = total <= 0 ? 0 : Data[i].Value / total * 100;
+            <li><span class="dot" style="background:@Colors[i % Colors.Length]"></span>@Data[i].Label <b>@pct.ToString("0", CultureInfo.InvariantCulture)%</b></li>
+        }
+    </ul>
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<ChartPoint> Data { get; set; } = Array.Empty<ChartPoint>();
+
+    private static readonly string[] Colors = { "#6d4aff", "#22c1c3", "#ff7a59", "#f5b83d", "#3b82f6", "#ec4899" };
+
+    private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}

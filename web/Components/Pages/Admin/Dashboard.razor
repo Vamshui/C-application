@@ -1,0 +1,94 @@
+@page "/admin"
+@inject ApiClient Api
+@inject SessionState Session
+
+<PageTitle>Dashboard · C# Shop</PageTitle>
+
+<h2>Admin</h2>
+<AdminTabs />
+
+@if (!Session.IsAdmin)
+{
+    <div class="card notice">Admin access only. <a href="login?returnUrl=admin">Log in</a> as <code>admin@shop.com</code> / <code>admin123</code>.</div>
+}
+else if (error is not null)
+{
+    <div class="card notice error">@error</div>
+}
+else if (stats is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    <div class="grid stats">
+        <div class="card stat"><span class="muted">Revenue</span><strong>@Fmt.Money(stats.Revenue)</strong></div>
+        <div class="card stat"><span class="muted">Orders</span><strong>@stats.Orders</strong></div>
+        <div class="card stat"><span class="muted">Customers</span><strong>@stats.Customers</strong></div>
+        <div class="card stat"><span class="muted">Avg. order</span><strong>@Fmt.Money(Math.Round(stats.AverageOrder))</strong></div>
+    </div>
+
+    <div class="grid two">
+        <div class="card wide">
+            <h3>Revenue · last 14 days</h3>
+            <BarChart Data="@revenuePoints" Prefix="₹" />
+        </div>
+        <div class="card">
+            <h3>Sales by category</h3>
+            <DonutChart Data="@categoryPoints" />
+        </div>
+    </div>
+
+    <div class="grid two even">
+        <div class="card">
+            <h3>Top products</h3>
+            @if (stats.TopProducts.Count == 0)
+            {
+                <p class="muted">No sales yet.</p>
+            }
+            @foreach (var t in stats.TopProducts)
+            {
+                var pct = stats.TopProducts[0].Revenue == 0 ? 0 : (double)(t.Revenue / stats.TopProducts[0].Revenue * 100);
+                <div class="meter">
+                    <div class="row"><span>@t.Name</span><span class="muted">@t.Quantity sold · @Fmt.Money(t.Revenue)</span></div>
+                    <div class="track"><div class="fill" style="width:@pct.ToString("0", CultureInfo.InvariantCulture)%"></div></div>
+                </div>
+            }
+        </div>
+        <div class="card">
+            <h3>Low stock</h3>
+            @if (stats.LowStock.Count == 0)
+            {
+                <p class="muted">All products are well stocked.</p>
+            }
+            <ul class="items">
+                @foreach (var p in stats.LowStock)
+                {
+                    <li><span>@p.Emoji @p.Name</span><span class="stock @(p.Stock == 0 ? "out" : "low")">@(p.Stock == 0 ? "Out of stock" : $"{p.Stock} left")</span></li>
+                }
+            </ul>
+        </div>
+    </div>
+}
+
+@code {
+    private StatsDto? stats;
+    private string? error;
+    private List<ChartPoint> revenuePoints = new();
+    private List<ChartPoint> categoryPoints = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAdmin) return;
+        try
+        {
+            stats = await Api.GetStatsAsync();
+            revenuePoints = stats.RevenueByDay.Select(d => new ChartPoint(d.Label, (double)d.Revenue)).ToList();
+            categoryPoints = stats.ByCategory.Select(c => new ChartPoint(c.Category, (double)c.Revenue)).ToList();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

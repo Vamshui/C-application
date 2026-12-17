@@ -1,0 +1,67 @@
+@page "/orders"
+@inject ApiClient Api
+@inject SessionState Session
+
+<PageTitle>My orders · C# Shop</PageTitle>
+
+<h2>My orders</h2>
+
+@if (!Session.IsLoggedIn)
+{
+    <div class="card notice">Please <a href="login?returnUrl=orders">log in</a> to see your orders.</div>
+}
+else
+{
+    @if (Placed)
+    {
+        <div class="card notice success">🎉 Order placed successfully! Thanks for shopping.</div>
+    }
+    @if (error is not null)
+    {
+        <div class="card notice error">@error</div>
+    }
+    else if (orders is null)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else if (orders.Count == 0)
+    {
+        <div class="card notice">No orders yet. <a href="">Start shopping</a></div>
+    }
+    else
+    {
+        @foreach (var o in orders)
+        {
+            <div class="card order">
+                <div class="order-head">
+                    <div>
+                        <strong>Order #@o.Id</strong>
+                        <div class="muted">@Fmt.Date(o.CreatedAt)</div>
+                    </div>
+                    <span class="status @o.Status.ToLowerInvariant()">@o.Status</span>
+                    <strong>@Fmt.Money(o.Total)</strong>
+                </div>
+                <ul class="items">
+                    @foreach (var i in o.Items)
+                    {
+                        <li><span>@i.Quantity × @i.ProductName</span><span>@Fmt.Money(i.UnitPrice * i.Quantity)</span></li>
+                    }
+                </ul>
+            </div>
+        }
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery] public bool Placed { get; set; }
+
+    private List<OrderDto>? orders;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsLoggedIn) return;
+        try { orders = await Api.GetMyOrdersAsync(); }
+        catch (ApiException ex) { error = ex.Message; }
+    }
+}

@@ -1,0 +1,93 @@
+@page "/admin/orders"
+@inject ApiClient Api
+@inject SessionState Session
+
+<PageTitle>Orders · C# Shop</PageTitle>
+
+<h2>Admin</h2>
+<AdminTabs />
+
+@if (!Session.IsAdmin)
+{
+    <div class="card notice">Admin access only. <a href="login?returnUrl=admin/orders">Log in</a> as an admin.</div>
+}
+else
+{
+    @if (error is not null)
+    {
+        <div class="card notice error">@error</div>
+    }
+
+    <div class="card table-card">
+        <table>
+            <thead>
+                <tr><th>#</th><th>Customer</th><th>Date</th><th class="num">Items</th><th class="num">Total</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var o in orders)
+                {
+                    <tr>
+                        <td>@o.Id</td>
+                        <td>@o.CustomerName<div class="muted">@o.CustomerEmail</div></td>
+                        <td>@Fmt.Date(o.CreatedAt)</td>
+                        <td class="num">@o.ItemCount</td>
+                        <td class="num">@Fmt.Money(o.Total)</td>
+                        <td>
+                            @if (o.Status == "Cancelled")
+                            {
+                                <span class="status cancelled">Cancelled</span>
+                            }
+                            else
+                            {
+                                <select class="status-select @o.Status.ToLowerInvariant()" value="@o.Status"
+                                        @onchange="e => ChangeStatusAsync(o, e.Value?.ToString())">
+                                    @foreach (var s in Statuses)
+                                    {
+                                        <option value="@s" selected="@(s == o.Status)">@s</option>
+                                    }
+                                </select>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (orders.Count == 0 && error is null)
+        {
+            <p class="muted center">No orders yet.</p>
+        }
+    </div>
+}
+
+@code {
+    private static readonly string[] Statuses = { "Placed", "Shipped", "Delivered", "Cancelled" };
+
+    private List<OrderDto> orders = new();
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.IsAdmin) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try { orders = await Api.GetAllOrdersAsync(); }
+        catch (ApiException ex) { error = ex.Message; }
+    }
+
+    private async Task ChangeStatusAsync(OrderDto order, string? status)
+    {
+        if (status is null) return;
+        try
+        {
+            await Api.UpdateOrderStatusAsync(order.Id, status);
+            error = null;
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        await LoadAsync();
+    }
+}

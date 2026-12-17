@@ -1,0 +1,62 @@
+@page "/login"
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Nav
+
+<PageTitle>Login · C# Shop</PageTitle>
+
+<div class="card auth">
+    <h2>Welcome back</h2>
+    <form @onsubmit="SubmitAsync">
+        <label>Email
+            <input type="email" @bind="email" required autocomplete="username" />
+        </label>
+        <label>Password
+            <input type="password" @bind="password" required autocomplete="current-password" />
+        </label>
+        @if (error is not null)
+        {
+            <p class="form-error">@error</p>
+        }
+        <button class="btn primary block" type="submit" disabled="@busy">@(busy ? "Signing in…" : "Log in")</button>
+    </form>
+
+    <div class="demo">
+        <span class="muted">Demo accounts:</span>
+        <button type="button" class="btn ghost small" @onclick='() => Fill("demo@shop.com", "demo123")'>Customer</button>
+        <button type="button" class="btn ghost small" @onclick='() => Fill("admin@shop.com", "admin123")'>Admin</button>
+    </div>
+    <p class="muted center">New here? <a href="register">Create an account</a></p>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
+    private string email = "";
+    private string password = "";
+    private string? error;
+    private bool busy;
+
+    private void Fill(string e, string p)
+    {
+        email = e;
+        password = p;
+    }
+
+    private async Task SubmitAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await Api.LoginAsync(email, password);
+            Session.SignIn(result!);
+            Nav.NavigateTo(ReturnUrl is { Length: > 0 } && !ReturnUrl.Contains("//") ? ReturnUrl : "");
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        busy = false;
+    }
+}

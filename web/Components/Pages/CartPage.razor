@@ -1,0 +1,82 @@
+@page "/cart"
+@inject CartState Cart
+@inject SessionState Session
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Cart · C# Shop</PageTitle>
+
+<h2>Your cart</h2>
+
+@if (Cart.Lines.Count == 0)
+{
+    <div class="card notice">Your cart is empty. <a href="">Browse the shop</a></div>
+}
+else
+{
+    <div class="split">
+        <div class="card">
+            @foreach (var line in Cart.Lines.ToList())
+            {
+                <div class="cart-line">
+                    <div class="emoji small">@line.Emoji</div>
+                    <div class="grow">
+                        <strong>@line.Name</strong>
+                        <div class="muted">@Fmt.Money(line.Price) each</div>
+                    </div>
+                    <div class="qty">
+                        <button class="btn ghost small" @onclick="() => Cart.SetQuantity(line, line.Quantity - 1)">−</button>
+                        <span>@line.Quantity</span>
+                        <button class="btn ghost small" disabled="@(line.Quantity >= line.Stock)" @onclick="() => Cart.SetQuantity(line, line.Quantity + 1)">+</button>
+                    </div>
+                    <strong class="line-total">@Fmt.Money(line.Price * line.Quantity)</strong>
+                    <button class="btn danger small" title="Remove" @onclick="() => Cart.SetQuantity(line, 0)">✕</button>
+                </div>
+            }
+        </div>
+
+        <aside class="card summary">
+            <h3>Order summary</h3>
+            <div class="row"><span>Items</span><span>@Cart.Count</span></div>
+            <div class="row"><span>Shipping</span><span>Free</span></div>
+            <div class="row total"><span>Total</span><strong>@Fmt.Money(Cart.Total)</strong></div>
+
+            @if (error is not null)
+            {
+                <p class="form-error">@error</p>
+            }
+
+            @if (Session.IsLoggedIn)
+            {
+                <button class="btn primary block" disabled="@busy" @onclick="CheckoutAsync">@(busy ? "Placing order…" : "Place order")</button>
+            }
+            else
+            {
+                <a class="btn primary block" href="login?returnUrl=cart">Log in to checkout</a>
+            }
+            <button class="btn ghost block" @onclick="Cart.Clear">Clear cart</button>
+        </aside>
+    </div>
+}
+
+@code {
+    private string? error;
+    private bool busy;
+
+    private async Task CheckoutAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            await Api.PlaceOrderAsync(Cart.Lines);
+            Cart.Clear();
+            Nav.NavigateTo("orders?placed=true");
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        busy = false;
+    }
+}
